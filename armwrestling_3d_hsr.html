@@ -1,0 +1,1603 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ARMWRESTLING // 3D Калькулятор нагрузок (HSR & Изометрия)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg-canvas: #F4F3EF;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #ECEAE3;
+      --border-hairline: #DFDDD4;
+      --ink-primary: #141518;
+      --ink-secondary: #5C606A;
+      --accent-vermilion: #D94826;
+      --accent-cobalt: #235789;
+      --accent-emerald: #1F7A5C;
+      --accent-amber: #C47F17;
+      --accent-violet: #5B4B9E;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-canvas);
+      color: var(--ink-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-display { font-family: 'Space Grotesk', sans-serif; }
+    .font-mono-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Subtle architectural paper grain */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 50;
+      opacity: 0.028;
+      background-image: radial-gradient(#141518 0.7px, transparent 0.7px);
+      background-size: 16px 16px;
+    }
+
+    /* Custom number input without default spinners */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] { -moz-appearance: textfield; }
+
+    /* Tactile regime cards */
+    .regime-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+                  border-color 0.25s ease,
+                  box-shadow 0.25s ease;
+    }
+    .regime-card:hover {
+      border-color: #C2BFB3;
+      box-shadow: 0 8px 24px -12px rgba(20, 21, 24, 0.12);
+    }
+    .regime-card.is-preview {
+      border-color: var(--ink-primary);
+      box-shadow: 0 12px 30px -14px rgba(20, 21, 24, 0.18);
+    }
+    .regime-card.is-anchor {
+      background: linear-gradient(135deg, #FFFFFF 0%, #FDF8F5 100%);
+      border-color: var(--accent-vermilion);
+      box-shadow: 0 14px 32px -14px rgba(217, 72, 38, 0.22);
+    }
+
+    /* Range slider styling */
+    input[type="range"].precision-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: #E2E0D8;
+      outline: none;
+    }
+    input[type="range"].precision-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--ink-primary);
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    input[type="range"].precision-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background: var(--accent-vermilion);
+    }
+
+    /* 3D canvas container */
+    #viewport3d {
+      position: relative;
+      width: 100%;
+      height: 430px;
+      background: radial-gradient(circle at 50% 35%, #FAF9F6 0%, #EAE7DE 72%, #DFDCD2 100%);
+      border-radius: 20px;
+      overflow: hidden;
+      cursor: grab;
+      touch-action: none;
+    }
+    #viewport3d:active { cursor: grabbing; }
+    @media (min-width: 1024px) {
+      #viewport3d { height: 500px; }
+    }
+
+    /* Glassmorphic HUD pills inside 3D viewport */
+    .hud-glass {
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(20, 21, 24, 0.09);
+    }
+
+    /* Smooth pulse dot */
+    @keyframes pulseSoft {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.55; }
+    }
+    .pulse-dot { animation: pulseSoft 1.8s ease-in-out infinite; }
+
+    /* Pill buttons */
+    .pill-btn {
+      transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .pill-btn.active {
+      background-color: var(--ink-primary);
+      color: #FFFFFF;
+      border-color: var(--ink-primary);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Editorial Header -->
+  <header class="w-full border-b border-[#DFDDD4] bg-[#F4F3EF]/90 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-[#141518] text-white flex items-center justify-center font-display font-bold text-sm tracking-tight shadow-sm">
+          AW
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-display font-bold text-base sm:text-lg tracking-tight leading-none text-[#141518]">
+              ARMWRESTLING <span class="text-[#D94826]">LOAD LAB</span>
+            </h1>
+            <span class="hidden sm:inline-block text-[10px] font-mono-num uppercase tracking-widest px-2 py-0.5 rounded-full bg-[#E8E6DE] text-[#5C606A]">
+              3D Biomechanics
+            </span>
+          </div>
+          <p class="text-xs text-[#5C606A] mt-0.5">
+            Взаимный расчёт 1 ПМ, HSR (3-0-3) и изометрии по блокноту ARMWRESTLING
+          </p>
+        </div>
+      </div>
+
+      <!-- Quick Example Presets from User Prompt -->
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-[11px] uppercase tracking-wider text-[#5C606A] font-medium hidden md:inline">Примеры:</span>
+        <button id="presetLuchBtn" type="button"
+          class="pill-btn text-xs font-medium px-3 py-1.5 rounded-full border border-[#D4D1C7] bg-white hover:border-[#141518] text-[#141518] flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-[#D94826]"></span>
+          Луч · HSR 28.5 кг
+        </button>
+        <button id="presetBokBtn" type="button"
+          class="pill-btn text-xs font-medium px-3 py-1.5 rounded-full border border-[#D4D1C7] bg-white hover:border-[#141518] text-[#141518] flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-[#235789]"></span>
+          Бок · 1 ПМ 45 кг
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Vector & Calibration Bar -->
+  <section class="w-full border-b border-[#DFDDD4] bg-[#FAF9F6]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <!-- Exercise Vectors -->
+      <div class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0" id="vectorPills" role="tablist" aria-label="Вектор движения">
+        <!-- Populated by JS -->
+      </div>
+
+      <!-- Calibration Controls: Pulley Ratio & Rounding Step -->
+      <div class="flex flex-wrap items-center gap-3 text-xs shrink-0">
+        <div class="flex items-center gap-1.5 bg-[#ECEAE3] p-1 rounded-lg">
+          <span class="px-1.5 text-[#5C606A] font-medium">Блок:</span>
+          <button id="pulley1Btn" type="button" class="pill-btn px-2.5 py-1 rounded-md font-mono-num font-semibold active">1:1</button>
+          <button id="pulley2Btn" type="button" class="pill-btn px-2.5 py-1 rounded-md font-mono-num font-semibold text-[#5C606A]">2:1</button>
+        </div>
+
+        <div class="flex items-center gap-1.5 bg-[#ECEAE3] p-1 rounded-lg">
+          <span class="px-1.5 text-[#5C606A] font-medium">Шаг:</span>
+          <button data-step="0.1" type="button" class="step-btn pill-btn px-2 py-1 rounded-md font-mono-num font-semibold active">0.1</button>
+          <button data-step="0.5" type="button" class="step-btn pill-btn px-2 py-1 rounded-md font-mono-num font-semibold text-[#5C606A]">0.5</button>
+          <button data-step="1.25" type="button" class="step-btn pill-btn px-2 py-1 rounded-md font-mono-num font-semibold text-[#5C606A]">1.25</button>
+          <button data-step="2.5" type="button" class="step-btn pill-btn px-2 py-1 rounded-md font-mono-num font-semibold text-[#5C606A]">2.5</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Asymmetric Editorial Workspace -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- LEFT COLUMN (7 cols): 3D Biomechanical Rig + Timer + Tension Curve -->
+      <div class="lg:col-span-7 flex flex-col gap-5">
+
+        <!-- 3D Viewport Card -->
+        <div class="relative rounded-[22px] border border-[#DFDDD4] bg-white p-2 shadow-sm">
+          <div id="viewport3d" aria-label="3D симуляция штыря с калиброванными блинами и блоком">
+            <!-- Top-Left HUD -->
+            <div class="absolute top-3.5 left-3.5 z-10 flex flex-col gap-1.5 pointer-events-none">
+              <div class="hud-glass px-3 py-1.5 rounded-xl flex items-center gap-2">
+                <span id="hudDot" class="w-2.5 h-2.5 rounded-full bg-[#D94826] pulse-dot"></span>
+                <span id="hudVectorName" class="font-display font-bold text-xs uppercase tracking-wider text-[#141518]">Луч (плечелучевая)</span>
+                <span class="text-[#C2BFB3]">|</span>
+                <span id="hudRegimeName" class="text-xs font-medium text-[#5C606A]">HSR (30–45 сек)</span>
+              </div>
+              <div class="hud-glass px-3 py-2 rounded-xl inline-flex items-baseline gap-2 w-fit">
+                <span id="hudWeightVal" class="font-mono-num font-bold text-2xl sm:text-3xl tracking-tight text-[#141518]">28.5</span>
+                <span class="text-xs font-semibold text-[#5C606A]">кг</span>
+                <span id="hudStackBadge" class="hidden text-[11px] font-mono-num px-2 py-0.5 rounded-md bg-[#235789]/10 text-[#235789] font-semibold">
+                  стек 57.0 кг
+                </span>
+              </div>
+            </div>
+
+            <!-- Top-Right Camera Presets -->
+            <div class="absolute top-3.5 right-3.5 z-10 flex items-center gap-1 hud-glass p-1 rounded-xl">
+              <button data-cam="iso" type="button" class="cam-btn pill-btn text-[11px] font-medium px-2.5 py-1 rounded-lg active">3D</button>
+              <button data-cam="front" type="button" class="cam-btn pill-btn text-[11px] font-medium px-2.5 py-1 rounded-lg text-[#5C606A]">Фронт</button>
+              <button data-cam="top" type="button" class="cam-btn pill-btn text-[11px] font-medium px-2.5 py-1 rounded-lg text-[#5C606A]">Сверху</button>
+            </div>
+
+            <!-- Bottom HUD: Plate Breakdown + Live Biomechanical Phase -->
+            <div class="absolute bottom-3.5 left-3.5 right-3.5 z-10 flex flex-wrap items-end justify-between gap-2 pointer-events-none">
+              <div class="hud-glass px-3 py-2 rounded-xl max-w-xs">
+                <div class="text-[10px] uppercase tracking-wider text-[#5C606A] font-semibold">Сборка на штыре</div>
+                <div id="hudPlatesText" class="font-mono-num text-xs font-semibold text-[#141518] mt-0.5">
+                  1×20 + 1×5 + 1×2.5 + 2×0.5 кг
+                </div>
+              </div>
+              <div class="hud-glass px-3 py-2 rounded-xl text-right">
+                <div class="text-[10px] uppercase tracking-wider text-[#5C606A] font-semibold">Режим натяжения</div>
+                <div id="hudMotionText" class="font-mono-num text-xs font-semibold text-[#D94826] mt-0.5">
+                  Темп 3-0-3 · Механотрансдукция
+                </div>
+              </div>
+            </div>
+
+            <!-- Drag hint -->
+            <div class="absolute bottom-3.5 left-1/2 -translate-x-1/2 hidden sm:flex items-center gap-1.5 text-[10px] text-[#5C606A]/75 pointer-events-none select-none">
+              <span>Потяни для вращения 3D</span>
+            </div>
+          </div>
+
+          <!-- Built-in Live Tempo / Isometric Timer Strip -->
+          <div class="mt-2 px-3 py-3 rounded-2xl bg-[#F4F3EF] border border-[#E5E3DA] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <button id="timerToggleBtn" type="button"
+                class="px-4 py-2 rounded-xl bg-[#141518] hover:bg-[#D94826] text-white text-xs font-semibold tracking-wide transition-colors flex items-center gap-2 shrink-0">
+                <span id="timerBtnIcon">▶</span>
+                <span id="timerBtnLabel">Старт подхода</span>
+              </button>
+              <button id="timerResetBtn" type="button"
+                class="px-3 py-2 rounded-xl bg-white border border-[#DFDDD4] hover:border-[#141518] text-[#141518] text-xs font-medium transition-colors">
+                Сброс
+              </button>
+              <button id="soundToggleBtn" type="button" title="Звук метронома"
+                class="px-2.5 py-2 rounded-xl bg-white border border-[#DFDDD4] hover:border-[#141518] text-xs font-medium transition-colors">
+                🔊
+              </button>
+            </div>
+
+            <div class="flex items-center gap-4 flex-1 sm:justify-end">
+              <div class="flex-1 sm:max-w-[180px]">
+                <div class="flex justify-between text-[11px] font-medium mb-1">
+                  <span id="timerPhaseLabel" class="text-[#141518] font-semibold">Готов · Темп 3-0-3</span>
+                  <span id="timerReadout" class="font-mono-num text-[#5C606A]">00.0 / 42с</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-[#DFDDD4] overflow-hidden">
+                  <div id="timerProgressBar" class="h-full bg-[#D94826] transition-all duration-75" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Force-Time Tension Curve (Chart.js) -->
+        <div class="rounded-[22px] border border-[#DFDDD4] bg-white p-5 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="font-display font-bold text-sm uppercase tracking-wider text-[#141518]">
+                Кривая Сила — Время под нагрузкой (TUT)
+              </h2>
+              <p class="text-xs text-[#5C606A]">
+                Соотношение рабочего веса (кг) и времени удержания по всем 5 режимам
+              </p>
+            </div>
+            <div class="text-xs font-mono-num px-2.5 py-1 rounded-lg bg-[#F4F3EF] text-[#141518] font-semibold" id="chartSummaryBadge">
+              База 1ПМ: 40.7 кг
+            </div>
+          </div>
+          <div class="relative h-56 w-full">
+            <canvas id="tensionChart"></canvas>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- RIGHT COLUMN (5 cols): 5 Bidirectional Editable Calculator Fields -->
+      <div class="lg:col-span-5 flex flex-col gap-3.5">
+        <div class="flex items-center justify-between px-1">
+          <div>
+            <h2 class="font-display font-bold text-sm uppercase tracking-wider text-[#141518]">
+              Параметры нагрузки
+            </h2>
+            <p class="text-xs text-[#5C606A]">
+              Введи известный вес в любую графу — остальные пересчитаются автоматически
+            </p>
+          </div>
+          <span class="text-[11px] font-mono-num text-[#D94826] font-semibold bg-[#D94826]/10 px-2.5 py-1 rounded-full shrink-0">
+            5 граф · Авто
+          </span>
+        </div>
+
+        <!-- Dynamic 5 Regime Cards Container -->
+        <div id="regimeCardsContainer" class="flex flex-col gap-3">
+          <!-- Rendered by JS -->
+        </div>
+
+        <!-- Fine Slider for Active Anchor -->
+        <div class="rounded-2xl border border-[#DFDDD4] bg-white p-4 shadow-sm">
+          <div class="flex items-center justify-between text-xs mb-2.5">
+            <span class="text-[#5C606A] font-medium">
+              Быстрая подстройка якоря: <strong id="sliderAnchorName" class="text-[#141518]">HSR (30–45 сек)</strong>
+            </span>
+            <span id="sliderAnchorVal" class="font-mono-num font-bold text-[#D94826]">28.5 кг</span>
+          </div>
+          <input id="anchorSlider" type="range" min="2" max="120" step="0.5" value="28.5" class="precision-slider" aria-label="Точная настройка веса" />
+          <div class="flex justify-between text-[10px] font-mono-num text-[#5C606A] mt-1.5">
+            <span>2 кг</span>
+            <span>30 кг</span>
+            <span>60 кг</span>
+            <span>90 кг</span>
+            <span>120 кг</span>
+          </div>
+        </div>
+
+        <!-- Notebook Quick Physiological Callout -->
+        <div class="rounded-2xl border border-[#DFDDD4] bg-[#FAF9F6] p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[11px] font-display font-bold uppercase tracking-wider text-[#141518]">
+              Активный протокол из блокнота
+            </span>
+            <span id="protocolRestBadge" class="text-[11px] font-mono-num px-2 py-0.5 rounded bg-[#ECEAE3] text-[#141518] font-medium">
+              Отдых ≥ 2 мин
+            </span>
+          </div>
+          <p id="protocolDetailText" class="text-xs leading-relaxed text-[#4A4E57]">
+            Темп 3-0-3 (3с подъём, 0с пауза, 3с опускание) на 65–75% от 1ПМ. Максимальная механотрансдукция без рывков: утолщает и уплотняет коллаген I типа.
+          </p>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Bottom Editorial Strip: Grounded Notebook Rules -->
+    <section class="mt-8 pt-6 border-t border-[#DFDDD4]">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="rounded-2xl bg-white border border-[#DFDDD4] p-4">
+          <div class="text-[11px] font-mono-num uppercase tracking-wider text-[#D94826] font-semibold">65–75% · HSR 3-0-3</div>
+          <h3 class="font-display font-bold text-sm mt-1 text-[#141518]">Сухожильный фундамент</h3>
+          <p class="text-xs text-[#5C606A] mt-1 leading-relaxed">
+            75% — подход впритык; 70% — уверенная работа с запасом RIR 1–2; 65% — чистый контроль углов.
+          </p>
+        </div>
+        <div class="rounded-2xl bg-white border border-[#DFDDD4] p-4">
+          <div class="text-[11px] font-mono-num uppercase tracking-wider text-[#235789] font-semibold">70–75% · Статика 15–20с</div>
+          <h3 class="font-display font-bold text-sm mt-1 text-[#141518]">Соревновательный замок</h3>
+          <p class="text-xs text-[#5C606A] mt-1 leading-relaxed">
+            Удержание рабочих углов стола (старт, 90°, дожим) учит ЦНС мгновенно блокировать рычаг без люфта.
+          </p>
+        </div>
+        <div class="rounded-2xl bg-white border border-[#DFDDD4] p-4">
+          <div class="text-[11px] font-mono-num uppercase tracking-wider text-[#5B4B9E] font-semibold">85–95% · Статика 5–10с</div>
+          <h3 class="font-display font-bold text-sm mt-1 text-[#141518]">Пик ЦНС и жёсткость</h3>
+          <p class="text-xs text-[#5C606A] mt-1 leading-relaxed">
+            Предельный рекрутинг двигательных единиц. Применять только на здоровой и созревшей связке.
+          </p>
+        </div>
+        <div class="rounded-2xl bg-white border border-[#DFDDD4] p-4">
+          <div class="text-[11px] font-mono-num uppercase tracking-wider text-[#1F7A5C] font-semibold">60–70% · Статика 30–50с</div>
+          <h3 class="font-display font-bold text-sm mt-1 text-[#141518]">Протокол Кита Барра</h3>
+          <p class="text-xs text-[#5C606A] mt-1 leading-relaxed">
+            5×45 сек (отдых 2 мин). Анальгетический эффект и синтез коллагена; критерий боли строго ≤ 2–3 из 10.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. GROUNDED DATA MODEL (FROM ARMWRESTLING NOTEBOOK)
+    // =========================================================================
+    const REGIMES = [
+      {
+        id: 'oneRM',
+        label: '1 ПМ',
+        shortLabel: '1 ПМ',
+        sublabel: 'Одноповторный максимум (база 100%)',
+        pctMin: 1.00,
+        pctNom: 1.00,
+        pctMax: 1.00,
+        pctText: '100%',
+        tutSec: 3,
+        color: '#141518',
+        rest: 'Отдых 3–5 мин',
+        motionLabel: 'Пиковый импульс · 100% 1ПМ',
+        protocol: 'Расчётный разовый максимум. Медленный HSR строит сухожильный фундамент, а реализация 1ПМ за столом требует короткой подводки тяжёлой статикой (85–95%) и взрывным стартом.'
+      },
+      {
+        id: 'hsr',
+        label: 'HSR (30-45 сек)',
+        shortLabel: 'HSR 30–45с',
+        sublabel: 'Тяжёлая медленная динамика · темп 3-0-3',
+        pctMin: 0.65,
+        pctNom: 0.70,
+        pctMax: 0.75,
+        pctText: '65–75%',
+        tutSec: 42,
+        color: '#D94826',
+        rest: 'Отдых ≥ 2 мин',
+        motionLabel: 'Темп 3-0-3 · Механотрансдукция',
+        protocol: 'Heavy Slow Resistance: 3 сек подъём, 0 сек пауза, 3 сек опускание (~6–8 повторений). 70% — уверенная работа (RIR 1–2), 75% — впритык, 65% — с запасом. Утолщает коллаген I типа без рывков.'
+      },
+      {
+        id: 'statShort',
+        label: 'Статика (5-10 сек)',
+        shortLabel: 'Статика 5–10с',
+        sublabel: 'Предельная короткая статика ЦНС',
+        pctMin: 0.85,
+        pctNom: 0.90,
+        pctMax: 0.95,
+        pctText: '85–95%',
+        tutSec: 8,
+        color: '#5B4B9E',
+        rest: 'Отдых 2–3 мин',
+        motionLabel: 'Пиковый замок ЦНС · 85–95%',
+        protocol: 'Максимальный рекрутинг высокопороговых двигательных единиц и жёсткость сухожилия (stiffness). Высокая нагрузка на энтезис — используется на здоровой связке или при подводке к пику.'
+      },
+      {
+        id: 'statMid',
+        label: 'Статика (15-20 сек)',
+        shortLabel: 'Статика 15–20с',
+        sublabel: 'Соревновательная изометрия углов',
+        pctMin: 0.70,
+        pctNom: 0.725,
+        pctMax: 0.75,
+        pctText: '70–75%',
+        tutSec: 18,
+        color: '#235789',
+        rest: 'Отдых 2 мин',
+        motionLabel: 'Соревновательный угол · 90°',
+        protocol: 'Нейромышечный замок в рабочих точках стола (старт, середина, дожим). Ограничивается самой слабой точкой рычага; безопасный объём — до 6–9 подходов за сессию.'
+      },
+      {
+        id: 'statLong',
+        label: 'Статика (30-50 сек)',
+        shortLabel: 'Статика 30–50с',
+        sublabel: 'Базовая изометрия Кита Барра (5×45с)',
+        pctMin: 0.60,
+        pctNom: 0.65,
+        pctMax: 0.70,
+        pctText: '60–70%',
+        tutSec: 45,
+        color: '#1F7A5C',
+        rest: 'Отдых строго 2 мин',
+        motionLabel: 'Протокол Барра · Синтез коллагена',
+        protocol: 'Утренняя или базовая изометрия (5×45 сек, угол 90°). Снимает корковое торможение и боль (анальгезия), запускает синтез коллагена в теноцитах. Боль строго ≤ 2–3 из 10.'
+      }
+    ];
+
+    const VECTORS = [
+      { id: 'luch', name: 'Луч', fullName: 'Луч (плечелучевая)', defaultAnchor: 'hsr', defaultVal: 28.5 },
+      { id: 'bok', name: 'Бок', fullName: 'Бок (боковой нажим)', defaultAnchor: 'oneRM', defaultVal: 45.0 },
+      { id: 'pronator', name: 'Пронатор', fullName: 'Боевая пронация', defaultAnchor: 'oneRM', defaultVal: 32.0 },
+      { id: 'kist', name: 'Кисть', fullName: 'Сгибание кисти (крюк)', defaultAnchor: 'oneRM', defaultVal: 40.0 },
+      { id: 'otvedenie', name: 'Отведение', fullName: 'Лучевое отведение «в гору»', defaultAnchor: 'oneRM', defaultVal: 21.0 },
+      { id: 'palcy', name: 'Пальцы', fullName: 'Пальцы (Rolling Thunder)', defaultAnchor: 'oneRM', defaultVal: 40.0 },
+      { id: 'biceps', name: 'Бицепс', fullName: 'Бицепс (угол / супинация)', defaultAnchor: 'oneRM', defaultVal: 40.0 }
+    ];
+
+    const state = {
+      vectorId: 'luch',
+      anchorId: 'hsr',
+      anchorValue: 28.5,
+      previewRegimeId: 'hsr',
+      roundingStep: 0.1,
+      pulleyRatio: 1,
+      cameraPreset: 'iso',
+      timer: {
+        running: false,
+        elapsed: 0,
+        lastTick: 0,
+        soundEnabled: true,
+        lastBeepSec: -1
+      }
+    };
+
+    // =========================================================================
+    // 2. CORE BI-DIRECTIONAL MATH ENGINE
+    // =========================================================================
+    function roundToStep(val, step) {
+      if (!Number.isFinite(val) || val < 0) return 0;
+      const rounded = Math.round(val / step) * step;
+      return step < 1 ? Number(rounded.toFixed(step === 0.1 ? 1 : 2)) : Number(rounded.toFixed(1));
+    }
+
+    function formatKg(val) {
+      if (!Number.isFinite(val)) return '0.0';
+      return Number.isInteger(val) ? val.toFixed(1) : (Math.round(val * 100) % 10 === 0 ? val.toFixed(1) : val.toFixed(2));
+    }
+
+    function computeAllRegimes() {
+      const anchor = REGIMES.find(r => r.id === state.anchorId) || REGIMES[0];
+      const safeVal = Number.isFinite(state.anchorValue) && state.anchorValue >= 0 ? state.anchorValue : 0;
+      const est1RM = anchor.pctNom > 0 ? safeVal / anchor.pctNom : 0;
+      const est1RMMin = anchor.pctMax > 0 ? safeVal / anchor.pctMax : 0;
+      const est1RMMax = anchor.pctMin > 0 ? safeVal / anchor.pctMin : 0;
+
+      const results = {};
+      REGIMES.forEach(r => {
+        if (r.id === state.anchorId) {
+          results[r.id] = {
+            nom: safeVal,
+            min: r.id === 'oneRM' ? safeVal : roundToStep(est1RM * r.pctMin, state.roundingStep),
+            max: r.id === 'oneRM' ? safeVal : roundToStep(est1RM * r.pctMax, state.roundingStep),
+            isAnchor: true
+          };
+        } else if (r.id === 'oneRM') {
+          results[r.id] = {
+            nom: roundToStep(est1RM, state.roundingStep),
+            min: roundToStep(est1RMMin, state.roundingStep),
+            max: roundToStep(est1RMMax, state.roundingStep),
+            isAnchor: false
+          };
+        } else {
+          results[r.id] = {
+            nom: roundToStep(est1RM * r.pctNom, state.roundingStep),
+            min: roundToStep(est1RM * r.pctMin, state.roundingStep),
+            max: roundToStep(est1RM * r.pctMax, state.roundingStep),
+            isAnchor: false
+          };
+        }
+      });
+      return { est1RM, results };
+    }
+
+    // Calibrated plate breakdown for 3D pin
+    const PLATE_SPECS = [
+      { weight: 20,   radius: 1.55, height: 0.24, color: '#6E1D1F', metalness: 0.42, roughness: 0.48, label: '20' },
+      { weight: 10,   radius: 1.32, height: 0.20, color: '#1B3B5C', metalness: 0.45, roughness: 0.46, label: '10' },
+      { weight: 5,    radius: 1.08, height: 0.17, color: '#2B2D33', metalness: 0.45, roughness: 0.48, label: '5'  },
+      { weight: 2.5,  radius: 0.88, height: 0.14, color: '#555A64', metalness: 0.58, roughness: 0.40, label: '2.5'},
+      { weight: 1.25, radius: 0.72, height: 0.11, color: '#8C929C', metalness: 0.72, roughness: 0.30, label: '1.25'},
+      { weight: 0.5,  radius: 0.58, height: 0.09, color: '#C59B43', metalness: 0.80, roughness: 0.26, label: '0.5'}
+    ];
+
+    function computePlateStack(targetKg) {
+      let rem = Math.max(0, Math.min(250, targetKg));
+      const plates = [];
+      const counts = [];
+      for (const spec of PLATE_SPECS) {
+        let c = 0;
+        while (rem + 0.001 >= spec.weight && plates.length < 18) {
+          plates.push(spec);
+          rem -= spec.weight;
+          c++;
+        }
+        if (c > 0) counts.push(`${c}×${spec.label}`);
+      }
+      if (plates.length === 0 && targetKg > 0) {
+        plates.push(PLATE_SPECS[PLATE_SPECS.length - 1]);
+        counts.push('1×0.5');
+      }
+      return { plates, summary: counts.length ? counts.join(' + ') + ' кг' : 'Пустой штырь' };
+    }
+
+    // =========================================================================
+    // 3. WEB AUDIO METRONOME (SYNTHESIZED, ZERO EXTERNAL FILES)
+    // =========================================================================
+    let audioCtx = null;
+    function playTick(freq = 660, duration = 0.045, gainVal = 0.07) {
+      if (!state.timer.soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          audioCtx = new AC();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) { /* ignore audio errors */ }
+    }
+
+    // =========================================================================
+    // 4. REALISTIC PBR THREE.JS 3D SCENE (LOADING PIN, PLATES & CABLE RIG)
+    // =========================================================================
+    let threeState = {
+      available: false,
+      scene: null,
+      camera: null,
+      renderer: null,
+      rigGroup: null,
+      carriageGroup: null,
+      pulleyWheel: null,
+      cableMesh: null,
+      tensionRing: null,
+      plateMeshes: [],
+      plateTexCache: {},
+      targetOrbit: { theta: 0.52, phi: 1.18, dist: 10.2 },
+      currentOrbit: { theta: 0.52, phi: 1.18, dist: 10.2 },
+      isDragging: false,
+      prevPointer: { x: 0, y: 0 },
+      lastStackKey: '',
+      animClock: 0
+    };
+
+    function createProceduralMetalTexture(baseHex, grainAlpha = 0.08, labelText = null) {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Radial brushed / cast iron micro-grain
+      const cx = 256, cy = 256;
+      for (let i = 0; i < 420; i++) {
+        const r = 40 + Math.random() * 210;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = i % 2 === 0
+          ? `rgba(255,255,255,${(Math.random() * grainAlpha).toFixed(3)})`
+          : `rgba(0,0,0,${(Math.random() * grainAlpha * 1.2).toFixed(3)})`;
+        ctx.lineWidth = 0.8 + Math.random() * 1.6;
+        ctx.stroke();
+      }
+
+      if (labelText) {
+        // Outer bevel ring
+        ctx.beginPath();
+        ctx.arc(cx, cy, 224, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+        ctx.lineWidth = 6;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, 92, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // Stamped weight markings
+        ctx.fillStyle = 'rgba(255,255,255,0.88)';
+        ctx.font = '700 44px "Space Grotesk", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(labelText + ' KG', cx, cy - 150);
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(Math.PI);
+        ctx.fillText(labelText + ' KG', 0, -150);
+        ctx.restore();
+
+        ctx.fillStyle = 'rgba(255,255,255,0.42)';
+        ctx.font = '600 18px "JetBrains Mono", monospace';
+        ctx.fillText('CALIBRATED · ARM', cx, cy + 150);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function createStudioFloorTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ECE9E1';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Subtle architectural grid
+      ctx.strokeStyle = 'rgba(20,21,24,0.06)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 512; i += 64) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(6, 6);
+      return tex;
+    }
+
+    function initThreeScene() {
+      const container = document.getElementById('viewport3d');
+      if (!container || typeof THREE === 'undefined') return;
+
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+      } catch (e) {
+        return; // Fail gracefully if WebGL unavailable
+      }
+
+      threeState.available = true;
+      const w = container.clientWidth || 640;
+      const h = container.clientHeight || 480;
+      renderer.setSize(w, h);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      container.insertBefore(renderer.domElement, container.firstChild);
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.Fog('#EAE7DE', 14, 28);
+
+      const camera = new THREE.PerspectiveCamera(36, w / h, 0.1, 60);
+
+      // Studio 3-Point Lighting (Light Architectural Mood)
+      const hemiLight = new THREE.HemisphereLight(0xFFFFFF, 0xD7D2C6, 0.92);
+      hemiLight.position.set(0, 12, 0);
+      scene.add(hemiLight);
+
+      const keyLight = new THREE.DirectionalLight(0xFFFDF8, 1.35);
+      keyLight.position.set(6, 11, 7);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 1024;
+      keyLight.shadow.mapSize.height = 1024;
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 26;
+      const d = 5.5;
+      keyLight.shadow.camera.left = -d;
+      keyLight.shadow.camera.right = d;
+      keyLight.shadow.camera.top = d;
+      keyLight.shadow.camera.bottom = -d;
+      keyLight.shadow.bias = -0.0005;
+      scene.add(keyLight);
+
+      const rimLight = new THREE.DirectionalLight(0xDDE9F7, 0.65);
+      rimLight.position.set(-7, 6, -5);
+      scene.add(rimLight);
+
+      const accentLight = new THREE.PointLight(0xFFE3D5, 0.45, 14);
+      accentLight.position.set(3.5, 2.5, -3.5);
+      scene.add(accentLight);
+
+      // Architectural Studio Floor & Plinth
+      const floorGeo = new THREE.PlaneGeometry(36, 36);
+      const floorMat = new THREE.MeshStandardMaterial({
+        map: createStudioFloorTexture(),
+        roughness: 0.88,
+        metalness: 0.04
+      });
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = -1.85;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      // Machined Concrete/Steel Platform Pad
+      const padGeo = new THREE.CylinderGeometry(2.35, 2.5, 0.18, 64);
+      const padMat = new THREE.MeshStandardMaterial({
+        color: 0xDFDCD3,
+        roughness: 0.72,
+        metalness: 0.12
+      });
+      const pad = new THREE.Mesh(padGeo, padMat);
+      pad.position.y = -1.76;
+      pad.receiveShadow = true;
+      pad.castShadow = true;
+      scene.add(pad);
+
+      // Tension Force Indicator Ring around Plinth
+      const ringGeo = new THREE.TorusGeometry(2.22, 0.045, 16, 80);
+      const ringMat = new THREE.MeshStandardMaterial({
+        color: 0xD94826,
+        emissive: 0xD94826,
+        emissiveIntensity: 0.35,
+        roughness: 0.35,
+        metalness: 0.4
+      });
+      const tensionRing = new THREE.Mesh(ringGeo, ringMat);
+      tensionRing.rotation.x = Math.PI / 2;
+      tensionRing.position.y = -1.66;
+      scene.add(tensionRing);
+
+      // Main Rig Group
+      const rigGroup = new THREE.Group();
+      scene.add(rigGroup);
+
+      // Overhead Steel Gantry Frame (Offset behind loading pin)
+      const steelDarkMat = new THREE.MeshStandardMaterial({
+        color: 0x262930,
+        roughness: 0.38,
+        metalness: 0.78
+      });
+      const chromeMat = new THREE.MeshStandardMaterial({
+        color: 0xD6DAE0,
+        roughness: 0.18,
+        metalness: 0.92
+      });
+      const brassMat = new THREE.MeshStandardMaterial({
+        color: 0xC69A42,
+        roughness: 0.25,
+        metalness: 0.88
+      });
+
+      // Vertical Gantry Column
+      const colMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 5.5, 0.24), steelDarkMat);
+      colMesh.position.set(-2.05, 0.95, 0);
+      colMesh.castShadow = true;
+      colMesh.receiveShadow = true;
+      rigGroup.add(colMesh);
+
+      // Column Base Foot
+      const footMesh = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.12, 0.68), steelDarkMat);
+      footMesh.position.set(-2.05, -1.76, 0);
+      footMesh.receiveShadow = true;
+      rigGroup.add(footMesh);
+
+      // Cantilever Top Arm
+      const armMesh = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.2, 0.22), steelDarkMat);
+      armMesh.position.set(-0.9, 3.6, 0);
+      armMesh.castShadow = true;
+      rigGroup.add(armMesh);
+
+      // Diagonal Gusset Brace
+      const braceMesh = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.11, 0.14), steelDarkMat);
+      braceMesh.position.set(-1.58, 3.15, 0);
+      braceMesh.rotation.z = Math.PI / 4;
+      rigGroup.add(braceMesh);
+
+      // Machined Pulley Wheel Assembly
+      const pulleyWheel = new THREE.Group();
+      pulleyWheel.position.set(0.0, 3.35, 0);
+      const wheelBody = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.14, 36), chromeMat);
+      wheelBody.rotation.x = Math.PI / 2;
+      wheelBody.castShadow = true;
+      pulleyWheel.add(wheelBody);
+      const wheelHub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.22, 24), brassMat);
+      wheelHub.rotation.x = Math.PI / 2;
+      pulleyWheel.add(wheelHub);
+      // Spoke marks so wheel rotation is visibly crisp
+      for (let i = 0; i < 4; i++) {
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.045, 0.16), steelDarkMat);
+        spoke.rotation.z = (i * Math.PI) / 4;
+        pulleyWheel.add(spoke);
+      }
+      rigGroup.add(pulleyWheel);
+
+      // Pulley Clevis Bracket
+      const clevis = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.34, 0.26), steelDarkMat);
+      clevis.position.set(0, 3.46, 0);
+      rigGroup.add(clevis);
+
+      // Braided Tension Cable (dynamic vertical length)
+      const cableMat = new THREE.MeshStandardMaterial({ color: 0x3A3E47, roughness: 0.42, metalness: 0.72 });
+      const cableMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 1, 12), cableMat);
+      cableMesh.castShadow = true;
+      rigGroup.add(cableMesh);
+
+      // Moving Carriage Group (Loading Pin + Plates)
+      const carriageGroup = new THREE.Group();
+      carriageGroup.position.y = -1.62;
+      rigGroup.add(carriageGroup);
+
+      // Loading Pin Base Disc
+      const pinBase = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.65, 0.1, 36), steelDarkMat);
+      pinBase.position.y = 0.05;
+      pinBase.castShadow = true;
+      pinBase.receiveShadow = true;
+      carriageGroup.add(pinBase);
+
+      // Machined Chrome Steel Loading Pin Shaft
+      const pinShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 3.1, 32), chromeMat);
+      pinShaft.position.y = 1.6;
+      pinShaft.castShadow = true;
+      carriageGroup.add(pinShaft);
+
+      // Top Carabiner Eye Ring
+      const eyeRing = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.042, 14, 32), chromeMat);
+      eyeRing.position.y = 3.24;
+      eyeRing.castShadow = true;
+      carriageGroup.add(eyeRing);
+
+      // Brass Locking Collar on top of pin
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.12, 24), brassMat);
+      collar.position.y = 3.04;
+      carriageGroup.add(collar);
+
+      threeState.scene = scene;
+      threeState.camera = camera;
+      threeState.renderer = renderer;
+      threeState.rigGroup = rigGroup;
+      threeState.carriageGroup = carriageGroup;
+      threeState.pulleyWheel = pulleyWheel;
+      threeState.cableMesh = cableMesh;
+      threeState.tensionRing = tensionRing;
+
+      // Pointer Orbit Interaction
+      container.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button')) return;
+        threeState.isDragging = true;
+        threeState.prevPointer = { x: e.clientX, y: e.clientY };
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!threeState.isDragging) return;
+        const dx = e.clientX - threeState.prevPointer.x;
+        const dy = e.clientY - threeState.prevPointer.y;
+        threeState.prevPointer = { x: e.clientX, y: e.clientY };
+        threeState.targetOrbit.theta -= dx * 0.008;
+        threeState.targetOrbit.phi = Math.max(0.32, Math.min(1.42, threeState.targetOrbit.phi - dy * 0.006));
+      });
+      window.addEventListener('pointerup', () => { threeState.isDragging = false; });
+
+      // Resize Handling
+      window.addEventListener('resize', () => {
+        if (!threeState.available) return;
+        const nw = container.clientWidth || 640;
+        const nh = container.clientHeight || 480;
+        threeState.camera.aspect = nw / nh;
+        threeState.camera.updateProjectionMatrix();
+        threeState.renderer.setSize(nw, nh);
+      });
+
+      animateThreeLoop();
+    }
+
+    function sync3DPlates(weightKg, regimeColorHex) {
+      if (!threeState.available) return;
+      const { plates } = computePlateStack(weightKg);
+      const stackKey = plates.map(p => p.weight).join(',');
+
+      // Update tension ring color
+      if (threeState.tensionRing) {
+        threeState.tensionRing.material.color.set(regimeColorHex);
+        threeState.tensionRing.material.emissive.set(regimeColorHex);
+      }
+
+      if (stackKey === threeState.lastStackKey) return;
+      threeState.lastStackKey = stackKey;
+
+      // Remove old plate meshes
+      threeState.plateMeshes.forEach(m => threeState.carriageGroup.remove(m));
+      threeState.plateMeshes = [];
+
+      let currentY = 0.11;
+      plates.forEach((spec, idx) => {
+        if (!threeState.plateTexCache[spec.label]) {
+          threeState.plateTexCache[spec.label] = createProceduralMetalTexture(spec.color, 0.075, spec.label);
+        }
+        const sideMat = new THREE.MeshStandardMaterial({
+          color: spec.color,
+          metalness: spec.metalness,
+          roughness: spec.roughness
+        });
+        const topMat = new THREE.MeshStandardMaterial({
+          map: threeState.plateTexCache[spec.label],
+          metalness: spec.metalness,
+          roughness: spec.roughness
+        });
+
+        const geo = new THREE.CylinderGeometry(spec.radius, spec.radius * 1.01, spec.height, 44);
+        const mesh = new THREE.Mesh(geo, [sideMat, topMat, sideMat]);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+
+        const targetY = currentY + spec.height / 2;
+        mesh.position.y = targetY + 1.2 + idx * 0.22; // Drop-in animation start
+        mesh.userData = { targetY, vel: 0 };
+        threeState.carriageGroup.add(mesh);
+        threeState.plateMeshes.push(mesh);
+
+        currentY += spec.height + 0.012;
+      });
+    }
+
+    function setCameraPreset(preset) {
+      state.cameraPreset = preset;
+      if (preset === 'iso') {
+        threeState.targetOrbit = { theta: 0.52, phi: 1.18, dist: 10.2 };
+      } else if (preset === 'front') {
+        threeState.targetOrbit = { theta: 0.0, phi: 1.34, dist: 10.0 };
+      } else if (preset === 'top') {
+        threeState.targetOrbit = { theta: 0.35, phi: 0.42, dist: 9.8 };
+      }
+      document.querySelectorAll('.cam-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.cam === preset);
+        btn.classList.toggle('text-[#5C606A]', btn.dataset.cam !== preset);
+      });
+    }
+
+    function animateThreeLoop() {
+      requestAnimationFrame(animateThreeLoop);
+      if (!threeState.available) return;
+
+      threeState.animClock += 0.016;
+      const t = threeState.animClock;
+
+      // Smooth orbit damping + gentle idle breathing
+      if (!threeState.isDragging && state.cameraPreset === 'iso') {
+        threeState.targetOrbit.theta += Math.sin(t * 0.35) * 0.0005;
+      }
+      threeState.currentOrbit.theta += (threeState.targetOrbit.theta - threeState.currentOrbit.theta) * 0.08;
+      threeState.currentOrbit.phi += (threeState.targetOrbit.phi - threeState.currentOrbit.phi) * 0.08;
+      threeState.currentOrbit.dist += (threeState.targetOrbit.dist - threeState.currentOrbit.dist) * 0.08;
+
+      const { theta, phi, dist } = threeState.currentOrbit;
+      threeState.camera.position.set(
+        dist * Math.sin(phi) * Math.sin(theta),
+        dist * Math.cos(phi) + 0.55,
+        dist * Math.sin(phi) * Math.cos(theta)
+      );
+      threeState.camera.lookAt(-0.35, 0.82, 0);
+
+      // Spring-drop plate stack physics
+      threeState.plateMeshes.forEach(mesh => {
+        const diff = mesh.userData.targetY - mesh.position.y;
+        mesh.userData.vel = (mesh.userData.vel + diff * 0.18) * 0.72;
+        mesh.position.y += mesh.userData.vel;
+      });
+
+      // Biomechanical Carriage Motion driven by Active Preview Regime
+      let liftOffset = 0;
+      const activeRegime = state.previewRegimeId;
+      const clockSource = state.timer.running ? state.timer.elapsed : t;
+
+      if (activeRegime === 'hsr') {
+        // Strict 3-0-3 tempo (6s full cycle: 3s smooth up, 0s pause, 3s smooth down)
+        const cycle = (clockSource % 6) / 6;
+        const tri = cycle < 0.5 ? cycle * 2 : (1 - cycle) * 2;
+        liftOffset = 0.14 + tri * 0.72;
+      } else if (activeRegime === 'oneRM') {
+        // Peak 1RM explosive lift + high-tension hold
+        const pulse = Math.max(0, Math.sin(clockSource * 1.1));
+        liftOffset = 0.2 + Math.pow(pulse, 2.2) * 0.75 + Math.sin(t * 28) * 0.008;
+      } else if (activeRegime === 'statShort') {
+        // 5-10s CNS Peak Lock: high elevation + micro-tremor under extreme tension
+        liftOffset = 0.62 + Math.sin(t * 24) * 0.012;
+      } else if (activeRegime === 'statMid') {
+        // 15-20s Competition Angle Lock: steady 90-degree iron hold
+        liftOffset = 0.48 + Math.sin(t * 3.5) * 0.008;
+      } else if (activeRegime === 'statLong') {
+        // 30-50s Keith Baar Collagen Hold: smooth rhythmic breathing hold
+        liftOffset = 0.34 + Math.sin(t * 1.4) * 0.018;
+      }
+
+      const basePinY = -1.62 + liftOffset;
+      threeState.carriageGroup.position.y += (basePinY - threeState.carriageGroup.position.y) * 0.15;
+
+      // Sync Pulley Wheel Rotation & Cable Length
+      const pinTopY = threeState.carriageGroup.position.y + 3.35;
+      const pulleyY = 3.35;
+      const cableLen = Math.max(0.15, pulleyY - pinTopY + 0.12);
+      threeState.cableMesh.scale.y = cableLen;
+      threeState.cableMesh.position.set(0, pinTopY + cableLen / 2 - 0.06, 0);
+      threeState.pulleyWheel.rotation.z = -liftOffset * 2.6;
+
+      // Tension ring subtle emissive pulse
+      if (threeState.tensionRing) {
+        const intensityBoost = activeRegime === 'oneRM' || activeRegime === 'statShort' ? 0.55 : 0.28;
+        threeState.tensionRing.material.emissiveIntensity = intensityBoost + Math.sin(t * 3) * 0.12;
+      }
+
+      threeState.renderer.render(threeState.scene, threeState.camera);
+    }
+
+    // =========================================================================
+    // 5. CHART.JS FORCE-TIME CURVE
+    // =========================================================================
+    let tensionChart = null;
+    function updateChart(results, est1RM) {
+      const ctx = document.getElementById('tensionChart');
+      if (!ctx || typeof Chart === 'undefined') return;
+
+      const ordered = ['oneRM', 'statShort', 'statMid', 'hsr', 'statLong'];
+      const labels = ordered.map(id => REGIMES.find(r => r.id === id).shortLabel);
+      const dataNom = ordered.map(id => results[id].nom * state.pulleyRatio);
+      const bgColors = ordered.map(id => {
+        const r = REGIMES.find(x => x.id === id);
+        return id === state.previewRegimeId ? r.color : r.color + '44';
+      });
+      const borderColors = ordered.map(id => REGIMES.find(x => x.id === id).color);
+
+      const summaryEl = document.getElementById('chartSummaryBadge');
+      if (summaryEl) {
+        const baseDisp = formatKg(roundToStep(est1RM * state.pulleyRatio, state.roundingStep));
+        summaryEl.textContent = `База 1ПМ: ${baseDisp} кг` + (state.pulleyRatio === 2 ? ' (стек 2:1)' : '');
+      }
+
+      if (!tensionChart) {
+        tensionChart = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [{
+              label: 'Рабочий вес (кг)',
+              data: dataNom,
+              backgroundColor: bgColors,
+              borderColor: borderColors,
+              borderWidth: 2,
+              borderRadius: 10,
+              maxBarThickness: 48
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: { duration: 320 },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: '#141518',
+                titleFont: { family: 'Space Grotesk', size: 12 },
+                bodyFont: { family: 'JetBrains Mono', size: 12 },
+                padding: 10,
+                callbacks: {
+                  label: (context) => {
+                    const id = ordered[context.dataIndex];
+                    const r = REGIMES.find(x => x.id === id);
+                    const minV = formatKg(results[id].min * state.pulleyRatio);
+                    const maxV = formatKg(results[id].max * state.pulleyRatio);
+                    return ` ${formatKg(context.parsed.y)} кг (${r.pctText}) · коридор ${minV}–${maxV}`;
+                  }
+                }
+              }
+            },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: { color: '#5C606A', font: { family: 'Inter', size: 11, weight: '600' } }
+              },
+              y: {
+                beginAtZero: true,
+                grid: { color: '#ECEAE3' },
+                ticks: {
+                  color: '#5C606A',
+                  font: { family: 'JetBrains Mono', size: 11 },
+                  callback: (v) => v + ' кг'
+                }
+              }
+            },
+            onClick: (evt, elems) => {
+              if (elems.length > 0) {
+                const clickedId = ordered[elems[0].index];
+                selectPreviewRegime(clickedId);
+              }
+            }
+          }
+        });
+      } else {
+        tensionChart.data.datasets[0].data = dataNom;
+        tensionChart.data.datasets[0].backgroundColor = bgColors;
+        tensionChart.update();
+      }
+    }
+
+    // =========================================================================
+    // 6. UI RENDERING & INTERACTIVE CONTROLS
+    // =========================================================================
+    function renderVectorPills() {
+      const container = document.getElementById('vectorPills');
+      if (!container) return;
+      container.innerHTML = '';
+      VECTORS.forEach(v => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `pill-btn px-3 py-1.5 rounded-full text-xs font-semibold border whitespace-nowrap ${
+          v.id === state.vectorId
+            ? 'active'
+            : 'bg-white border-[#DFDDD4] text-[#5C606A] hover:border-[#141518] hover:text-[#141518]'
+        }`;
+        btn.textContent = v.name;
+        btn.addEventListener('click', () => {
+          state.vectorId = v.id;
+          state.anchorId = v.defaultAnchor;
+          state.anchorValue = v.defaultVal;
+          state.previewRegimeId = v.defaultAnchor;
+          resetTimer();
+          renderAll(true);
+        });
+        container.appendChild(btn);
+      });
+    }
+
+    function buildRegimeCardsOnce() {
+      const container = document.getElementById('regimeCardsContainer');
+      if (!container) return;
+      container.innerHTML = '';
+
+      REGIMES.forEach(r => {
+        const card = document.createElement('div');
+        card.id = `card-${r.id}`;
+        card.className = 'regime-card rounded-2xl p-4 cursor-pointer';
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${r.color}"></span>
+                <span class="font-display font-bold text-sm text-[#141518]">${r.label}</span>
+                <span class="text-[11px] font-mono-num px-2 py-0.5 rounded-md bg-[#F4F3EF] text-[#5C606A] font-semibold">${r.pctText}</span>
+                <span id="anchor-badge-${r.id}" class="hidden text-[10px] font-mono-num uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#D94826] text-white font-semibold">
+                  Источник
+                </span>
+              </div>
+              <div class="text-[11px] text-[#5C606A] mt-1">${r.sublabel}</div>
+            </div>
+
+            <!-- Editable Weight Control -->
+            <div class="flex items-center gap-1 shrink-0" data-stop-card="true">
+              <button type="button" data-dec="${r.id}" aria-label="Уменьшить вес"
+                class="w-7 h-9 rounded-lg border border-[#DFDDD4] bg-[#FAF9F6] hover:bg-[#141518] hover:text-white text-sm font-bold transition-colors flex items-center justify-center">−</button>
+              <div class="relative">
+                <input id="input-${r.id}" type="number" step="0.5" min="0" max="250" inputmode="decimal"
+                  aria-label="Вес для ${r.label}"
+                  class="w-20 sm:w-24 h-9 px-2 pr-7 rounded-lg border border-[#D4D1C7] bg-white font-mono-num font-bold text-right text-base text-[#141518] focus:outline-none focus:border-[#D94826] focus:ring-2 focus:ring-[#D94826]/15" />
+                <span class="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-medium text-[#5C606A] pointer-events-none">кг</span>
+              </div>
+              <button type="button" data-inc="${r.id}" aria-label="Увеличить вес"
+                class="w-7 h-9 rounded-lg border border-[#DFDDD4] bg-[#FAF9F6] hover:bg-[#141518] hover:text-white text-sm font-bold transition-colors flex items-center justify-center">+</button>
+            </div>
+          </div>
+
+          <!-- Corridor & Pulley Stack Row -->
+          <div class="mt-2.5 pt-2.5 border-t border-[#F0EFE9] flex items-center justify-between text-[11px]">
+            <span id="corridor-${r.id}" class="font-mono-num text-[#5C606A]">Коридор: —</span>
+            <span id="stack-${r.id}" class="font-mono-num text-[#235789] font-semibold"></span>
+          </div>
+        `;
+
+        // Select regime for 3D preview when clicking card
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('[data-stop-card="true"]')) return;
+          selectPreviewRegime(r.id);
+        });
+
+        // Direct numeric input handler (bi-directional calculation!)
+        const inputEl = card.querySelector(`#input-${r.id}`);
+        inputEl.addEventListener('focus', () => {
+          state.previewRegimeId = r.id;
+          updateCardStyles();
+          updateHUDAnd3D();
+        });
+        inputEl.addEventListener('input', (e) => {
+          const parsed = parseFloat(String(e.target.value).replace(',', '.'));
+          if (!Number.isFinite(parsed) || parsed < 0) return;
+          state.anchorId = r.id;
+          state.anchorValue = Math.min(250, parsed);
+          state.previewRegimeId = r.id;
+          renderAll(false); // Do not overwrite currently focused input text
+        });
+
+        // Stepper buttons
+        const stepDelta = () => (state.roundingStep < 0.5 ? 0.5 : state.roundingStep);
+        card.querySelector(`[data-dec="${r.id}"]`).addEventListener('click', (e) => {
+          e.stopPropagation();
+          const cur = computeAllRegimes().results[r.id].nom;
+          state.anchorId = r.id;
+          state.anchorValue = Math.max(0, Number((cur - stepDelta()).toFixed(2)));
+          state.previewRegimeId = r.id;
+          renderAll(true);
+        });
+        card.querySelector(`[data-inc="${r.id}"]`).addEventListener('click', (e) => {
+          e.stopPropagation();
+          const cur = computeAllRegimes().results[r.id].nom;
+          state.anchorId = r.id;
+          state.anchorValue = Math.min(250, Number((cur + stepDelta()).toFixed(2)));
+          state.previewRegimeId = r.id;
+          renderAll(true);
+        });
+
+        container.appendChild(card);
+      });
+    }
+
+    function selectPreviewRegime(regimeId) {
+      state.previewRegimeId = regimeId;
+      resetTimer();
+      renderAll(false);
+    }
+
+    function updateCardStyles() {
+      REGIMES.forEach(r => {
+        const card = document.getElementById(`card-${r.id}`);
+        const badge = document.getElementById(`anchor-badge-${r.id}`);
+        if (!card || !badge) return;
+        card.classList.toggle('is-anchor', r.id === state.anchorId);
+        card.classList.toggle('is-preview', r.id === state.previewRegimeId && r.id !== state.anchorId);
+        badge.classList.toggle('hidden', r.id !== state.anchorId);
+      });
+    }
+
+    function updateHUDAnd3D() {
+      const { est1RM, results } = computeAllRegimes();
+      const vec = VECTORS.find(v => v.id === state.vectorId) || VECTORS[0];
+      const reg = REGIMES.find(r => r.id === state.previewRegimeId) || REGIMES[0];
+      const activeRes = results[reg.id];
+      const displayWeight = activeRes ? activeRes.nom : 0;
+      const stackWeight = displayWeight * state.pulleyRatio;
+
+      document.getElementById('hudVectorName').textContent = vec.fullName;
+      document.getElementById('hudRegimeName').textContent = reg.label;
+      document.getElementById('hudWeightVal').textContent = formatKg(displayWeight);
+      document.getElementById('hudDot').style.backgroundColor = reg.color;
+
+      const stackBadge = document.getElementById('hudStackBadge');
+      if (state.pulleyRatio === 2) {
+        stackBadge.textContent = `стек ${formatKg(stackWeight)} кг`;
+        stackBadge.classList.remove('hidden');
+      } else {
+        stackBadge.classList.add('hidden');
+      }
+
+      const { summary } = computePlateStack(stackWeight);
+      document.getElementById('hudPlatesText').textContent = summary;
+      const motionEl = document.getElementById('hudMotionText');
+      motionEl.textContent = reg.motionLabel;
+      motionEl.style.color = reg.color;
+
+      // Protocol info card
+      document.getElementById('protocolRestBadge').textContent = reg.rest;
+      document.getElementById('protocolDetailText').textContent = reg.protocol;
+
+      // Sync 3D plates
+      sync3DPlates(stackWeight, reg.color);
+
+      // Update Chart
+      updateChart(results, est1RM);
+    }
+
+    function renderAll(updateActiveInput = true) {
+      renderVectorPills();
+      const { results } = computeAllRegimes();
+
+      REGIMES.forEach(r => {
+        const res = results[r.id];
+        const inputEl = document.getElementById(`input-${r.id}`);
+        if (inputEl && (updateActiveInput || document.activeElement !== inputEl)) {
+          inputEl.value = formatKg(res.nom);
+        }
+
+        const corrEl = document.getElementById(`corridor-${r.id}`);
+        if (corrEl) {
+          if (r.id === 'oneRM' && state.anchorId === 'oneRM') {
+            corrEl.textContent = 'Точная база 100% 1ПМ';
+          } else {
+            corrEl.textContent = `Коридор: ${formatKg(res.min)} – ${formatKg(res.max)} кг`;
+          }
+        }
+
+        const stackEl = document.getElementById(`stack-${r.id}`);
+        if (stackEl) {
+          stackEl.textContent = state.pulleyRatio === 2
+            ? `Стек 2:1 → ${formatKg(res.nom * 2)} кг`
+            : `1:1 · ${r.tutSec}с`;
+        }
+      });
+
+      // Sync Slider
+      const anchorReg = REGIMES.find(r => r.id === state.anchorId) || REGIMES[0];
+      const slider = document.getElementById('anchorSlider');
+      if (slider) {
+        slider.value = Math.min(120, Math.max(2, state.anchorValue));
+      }
+      document.getElementById('sliderAnchorName').textContent = anchorReg.label;
+      document.getElementById('sliderAnchorVal').textContent = `${formatKg(state.anchorValue)} кг`;
+
+      updateCardStyles();
+      updateHUDAnd3D();
+      updateTimerUI();
+    }
+
+    // =========================================================================
+    // 7. BIOMECHANICAL TIMER & 3-0-3 METRONOME LOOP
+    // =========================================================================
+    let timerRafId = null;
+
+    function updateTimerUI() {
+      const reg = REGIMES.find(r => r.id === state.previewRegimeId) || REGIMES[1];
+      const dur = reg.tutSec;
+      const el = Math.min(dur, state.timer.elapsed);
+      const pct = dur > 0 ? (el / dur) * 100 : 0;
+
+      const phaseEl = document.getElementById('timerPhaseLabel');
+      const readEl = document.getElementById('timerReadout');
+      const barEl = document.getElementById('timerProgressBar');
+      const btnIcon = document.getElementById('timerBtnIcon');
+      const btnLabel = document.getElementById('timerBtnLabel');
+
+      if (barEl) {
+        barEl.style.width = `${pct.toFixed(1)}%`;
+        barEl.style.backgroundColor = reg.color;
+      }
+      if (readEl) {
+        readEl.textContent = `${el.toFixed(1).padStart(4, '0')} / ${dur}с`;
+      }
+      if (phaseEl) {
+        if (!state.timer.running && el === 0) {
+          phaseEl.textContent = reg.id === 'hsr' ? 'Готов · Темп 3-0-3' : `Готов · Удержание ${dur}с`;
+        } else if (el >= dur) {
+          phaseEl.textContent = 'Подход завершён · Отдых 2 мин';
+        } else if (reg.id === 'hsr') {
+          const secInCycle = el % 6;
+          const repNum = Math.floor(el / 6) + 1;
+          phaseEl.textContent = secInCycle < 3
+            ? `Повт. ${repNum} · ПОДЪЁМ (${(3 - secInCycle).toFixed(1)}с)`
+            : `Повт. ${repNum} · ОПУСКАНИЕ (${(6 - secInCycle).toFixed(1)}с)`;
+        } else {
+          phaseEl.textContent = `УДЕРЖАНИЕ · осталось ${(dur - el).toFixed(1)}с`;
+        }
+      }
+      if (btnIcon && btnLabel) {
+        btnIcon.textContent = state.timer.running ? '⏸' : '▶';
+        btnLabel.textContent = state.timer.running ? 'Пауза' : (el > 0 && el < dur ? 'Продолжить' : 'Старт подхода');
+      }
+    }
+
+    function stepTimer(now) {
+      if (!state.timer.running) return;
+      const reg = REGIMES.find(r => r.id === state.previewRegimeId) || REGIMES[1];
+      const dt = (now - state.timer.lastTick) / 1000;
+      state.timer.lastTick = now;
+      state.timer.elapsed += dt;
+
+      const wholeSec = Math.floor(state.timer.elapsed);
+      if (wholeSec !== state.timer.lastBeepSec && state.timer.elapsed < reg.tutSec) {
+        state.timer.lastBeepSec = wholeSec;
+        if (reg.id === 'hsr') {
+          const inCycle = wholeSec % 3;
+          playTick(inCycle === 0 ? 880 : 520, 0.045, inCycle === 0 ? 0.09 : 0.04);
+        } else if (wholeSec % 5 === 0 || reg.tutSec - wholeSec <= 3) {
+          playTick(740, 0.05, 0.06);
+        }
+      }
+
+      if (state.timer.elapsed >= reg.tutSec) {
+        state.timer.elapsed = reg.tutSec;
+        state.timer.running = false;
+        playTick(1040, 0.16, 0.11);
+        updateTimerUI();
+        return;
+      }
+
+      updateTimerUI();
+      timerRafId = requestAnimationFrame(stepTimer);
+    }
+
+    function toggleTimer() {
+      const reg = REGIMES.find(r => r.id === state.previewRegimeId) || REGIMES[1];
+      if (state.timer.elapsed >= reg.tutSec) {
+        state.timer.elapsed = 0;
+        state.timer.lastBeepSec = -1;
+      }
+      state.timer.running = !state.timer.running;
+      if (state.timer.running) {
+        playTick(880, 0.06, 0.08);
+        state.timer.lastTick = performance.now();
+        if (timerRafId) cancelAnimationFrame(timerRafId);
+        timerRafId = requestAnimationFrame(stepTimer);
+      } else if (timerRafId) {
+        cancelAnimationFrame(timerRafId);
+      }
+      updateTimerUI();
+    }
+
+    function resetTimer() {
+      state.timer.running = false;
+      state.timer.elapsed = 0;
+      state.timer.lastBeepSec = -1;
+      if (timerRafId) cancelAnimationFrame(timerRafId);
+      updateTimerUI();
+    }
+
+    // =========================================================================
+    // 8. BOOTSTRAP & EVENT BINDINGS
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      buildRegimeCardsOnce();
+      initThreeScene();
+
+      // Quick Presets from User Request
+      document.getElementById('presetLuchBtn').addEventListener('click', () => {
+        state.vectorId = 'luch';
+        state.anchorId = 'hsr';
+        state.anchorValue = 28.5;
+        state.previewRegimeId = 'hsr';
+        resetTimer();
+        renderAll(true);
+      });
+
+      document.getElementById('presetBokBtn').addEventListener('click', () => {
+        state.vectorId = 'bok';
+        state.anchorId = 'oneRM';
+        state.anchorValue = 45.0;
+        state.previewRegimeId = 'oneRM';
+        resetTimer();
+        renderAll(true);
+      });
+
+      // Pulley Ratio Toggle
+      const p1 = document.getElementById('pulley1Btn');
+      const p2 = document.getElementById('pulley2Btn');
+      p1.addEventListener('click', () => {
+        state.pulleyRatio = 1;
+        p1.classList.add('active'); p1.classList.remove('text-[#5C606A]');
+        p2.classList.remove('active'); p2.classList.add('text-[#5C606A]');
+        renderAll(false);
+      });
+      p2.addEventListener('click', () => {
+        state.pulleyRatio = 2;
+        p2.classList.add('active'); p2.classList.remove('text-[#5C606A]');
+        p1.classList.remove('active'); p1.classList.add('text-[#5C606A]');
+        renderAll(false);
+      });
+
+      // Rounding Step Buttons
+      document.querySelectorAll('.step-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.roundingStep = parseFloat(btn.dataset.step);
+          document.querySelectorAll('.step-btn').forEach(b => {
+            b.classList.toggle('active', b === btn);
+            b.classList.toggle('text-[#5C606A]', b !== btn);
+          });
+          renderAll(true);
+        });
+      });
+
+      // Precision Slider
+      document.getElementById('anchorSlider').addEventListener('input', (e) => {
+        state.anchorValue = parseFloat(e.target.value);
+        renderAll(true);
+      });
+
+      // Camera Preset Buttons
+      document.querySelectorAll('.cam-btn').forEach(btn => {
+        btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam));
+      });
+
+      // Timer Controls
+      document.getElementById('timerToggleBtn').addEventListener('click', toggleTimer);
+      document.getElementById('timerResetBtn').addEventListener('click', resetTimer);
+      document.getElementById('soundToggleBtn').addEventListener('click', (e) => {
+        state.timer.soundEnabled = !state.timer.soundEnabled;
+        e.currentTarget.textContent = state.timer.soundEnabled ? '🔊' : '🔇';
+      });
+
+      // Initial Render (Starts with User Example #1: Луч · HSR 28.5 кг)
+      renderAll(true);
+    });
+  </script>
+</body>
+</html>
